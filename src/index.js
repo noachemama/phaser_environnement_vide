@@ -1,144 +1,269 @@
-// chargement des librairies
-
 /***********************************************************************/
-/** CONFIGURATION GLOBALE DU JEU ET LANCEMENT 
-/***********************************************************************/
-
-// configuration générale du jeu
-var config = {
-  type: Phaser.AUTO,
-  width: 800, // largeur en pixels
-  height: 600, // hauteur en pixels
-  physics: {
-    // définition des parametres physiques
-    default: "arcade", // mode arcade : le plus simple : des rectangles pour gérer les collisions. Pas de pentes
-    arcade: {
-      // parametres du mode arcade
-      gravity: {
-        y: 300 // gravité verticale : acceleration ddes corps en pixels par seconde
-      },
-      debug: false // permet de voir les hitbox et les vecteurs d'acceleration quand mis à true
-    }
-  },
-  scene: {
-    // une scene est un écran de jeu. Pour fonctionner il lui faut 3 fonctions  : create, preload, update
-    preload: preload, // la phase preload est associée à la fonction preload, du meme nom (on aurait pu avoir un autre nom)
-    create: create, // la phase create est associée à la fonction create, du meme nom (on aurait pu avoir un autre nom)
-    update: update // la phase update est associée à la fonction update, du meme nom (on aurait pu avoir un autre nom)
-  }
-};
-
-// création et lancement du jeu
-new Phaser.Game(config);
-
-
-/***********************************************************************/
-/** FONCTION PRELOAD 
+/** BASE PHASER PLATEFORME + DOUBLE SAUT + TIR + CIBLES (PV)
+/** + FIN : "NIVEAU TERMINE"
+/** + BOUTON : "RECOMMENCER" en haut à gauche
 /***********************************************************************/
 
-/** La fonction preload est appelée une et une seule fois,
- * lors du chargement de la scene dans le jeu.
- * On y trouve surtout le chargement des assets (images, son ..)
- */
-function preload() {
-
-this.load.image("img_ciel", "src/assets/sky.png");
-this.load.image("img_plateforme","src/assets/platform.png")
-this.load.spritesheet("img_perso","src/assets/dude.png", {
-frameWidth: 32,
-frameHeight: 48
-});
-this.load.image("img_etoile","src/assets/star.png")
-}
-
 /***********************************************************************/
-/** FONCTION CREATE 
+/** VARIABLES GLOBALES
 /***********************************************************************/
-
-/* La fonction create est appelée lors du lancement de la scene
- * si on relance la scene, elle sera appelée a nouveau
- * on y trouve toutes les instructions permettant de créer la scene
- * placement des peronnages, des sprites, des platesformes, création des animations
- * ainsi que toutes les instructions permettant de planifier des evenements
- */
-function create() {
- this.add.image(400, 300, "img_ciel");
-
-groupe_plateformes = this.physics.add.staticGroup();
-groupe_plateformes.create(200, 584,"img_plateforme");
-groupe_plateformes.create(600, 584, "img_plateforme");
-groupe_plateformes.create(50, 300,"img_plateforme");
-groupe_plateformes.create(600, 450,"img_plateforme");
-groupe_plateformes.create(750, 270,"img_plateforme");
-
-player = this.physics.add.sprite(100, 450,'img_perso');
-player.setCollideWorldBounds(true);
-this.physics.add.collider(player,groupe_plateformes);
-
-player.setBounce(0.2);
-clavier = this.input.keyboard.createCursorKeys();
-
-this.anims.create({
-key:"anim_tourne_gauche",
-frames: this.anims.generateFrameNumbers("img_perso",{ start: 0, end: 3 }), // on prend toutes les frames de img perso numerotées de 0 à 3// on prend toutes les frames de img perso numerotées de 0 à 3
-frameRate: 10, // vitesse de défilement des frames// vitesse de défilement des frames
-repeat: -1 // nombre de répétitions de l'animation. -1 = infini// nombre de répétitions de l'animation. -1 = infini
-});
-
-this.anims.create({
-key:"anim_tourne_droite",
-frames: this.anims.generateFrameNumbers("img_perso",{ start: 5, end: 8 }), // on prend toutes les frames de img perso numerotées de 0 à 3// on prend toutes les frames de img perso numerotées de 0 à 3
-frameRate: 10, // vitesse de défilement des frames// vitesse de défilement des frames
-repeat: -1 // nombre de répétitions de l'animation. -1 = infini// nombre de répétitions de l'animation. -1 = infini
-});
-
-this.anims.create({
-key:"anim_face",
-frames: [{ key: "img_perso", frame: 4 }], // on prend toutes les frames de img perso numerotées de 0 à 3// on prend toutes les frames de img perso numerotées de 0 à 3
-frameRate: 20, // vitesse de défilement des frames// vitesse de défilement des frames
- // nombre de répétitions de l'animation. -1 = infini// nombre de répétitions de l'animation. -1 = infini
-});
-
-groupe_etoiles = this.physics.add.group();
-for (var i=0;i<10;i++){
-  var coordX=70+70*i;
-  groupe_etoiles.create(coordX,10,"img_etoile");
-}
-this.physics.add.collider(groupe_etoiles, groupe_plateformes);
-
-groupe_etoiles.children.iterate(function iterateur(etoile_i){
-  var coef_rebond = Phaser.Math.FloatBetween(0.4,0.8);
-  etoile_i.setBounceY(coef_rebond); 
-});
-}
-
-/***********************************************************************/
-/** FONCTION UPDATE 
-/***********************************************************************/
-
-function update() {
-if (clavier.right.isDown == true) {
-player.setVelocityX(160);
-player.anims.play("anim_tourne_droite", true);
-} 
-else if (clavier.left.isDown){
-  player.setVelocityX(-160);
-  player.anims.play("anim_tourne_gauche", true);
-} else {
-  player.setVelocityX(0);
-  player.anims.play("anim_face", true);
-}
-if (clavier.space.isDown && player.body.touching.down){
-  player.setVelocityY(-330);
-}
-}
-
 var groupe_plateformes;
 var player;
 var clavier;
-var groupe_etoiles;
 
-function ramasserEtoile(un_player, une_etoile) {
-une_etoile.disableBody(true,true);
+// double saut
+var nbSauts = 0;
+var maxSauts = 2;
+
+// tir
+var boutonFeu;
+var groupeBullets;
+
+// cibles
+var groupeCibles;
+
+// fin de niveau
+var texte_niveau_termine;
+
+// bouton restart
+var bouton_recommencer;
+
+/***********************************************************************/
+/** CONFIGURATION PHASER
+/***********************************************************************/
+var config = {
+  type: Phaser.AUTO,
+  width: 800,
+  height: 600,
+  physics: {
+    default: "arcade",
+    arcade: {
+      gravity: { y: 300 },
+      debug: false
+    }
+  },
+  scene: {
+    preload: preload,
+    create: create,
+    update: update
+  }
+};
+
+new Phaser.Game(config);
+
+/***********************************************************************/
+/** PRELOAD
+/***********************************************************************/
+function preload() {
+  this.load.image("img_ciel", "src/assets/sky.png");
+  this.load.image("img_plateforme", "src/assets/platform.png");
+
+  this.load.spritesheet("img_perso", "src/assets/dude.png", {
+    frameWidth: 32,
+    frameHeight: 48
+  });
+
+  // assets tir/cibles
+  this.load.image("bullet", "src/assets/balle.png");
+  this.load.image("cible", "src/assets/cible.png");
 }
 
+/***********************************************************************/
+/** CREATE
+/***********************************************************************/
+function create() {
+  // fond
+  this.add.image(400, 300, "img_ciel");
+
+  // plateformes
+  groupe_plateformes = this.physics.add.staticGroup();
+  groupe_plateformes.create(200, 584, "img_plateforme");
+  groupe_plateformes.create(600, 584, "img_plateforme");
+  groupe_plateformes.create(50, 300, "img_plateforme");
+  groupe_plateformes.create(600, 450, "img_plateforme");
+  groupe_plateformes.create(750, 270, "img_plateforme");
+
+  // joueur
+  player = this.physics.add.sprite(100, 450, "img_perso");
+  player.setCollideWorldBounds(true);
+  player.setBounce(0.2);
+  this.physics.add.collider(player, groupe_plateformes);
+
+  // direction par défaut (pour le tir)
+  player.direction = "right";
+
+  // clavier
+  clavier = this.input.keyboard.createCursorKeys();
+  boutonFeu = this.input.keyboard.addKey("A"); // A = tirer
+
+  // animations
+  this.anims.create({
+    key: "anim_gauche",
+    frames: this.anims.generateFrameNumbers("img_perso", { start: 0, end: 3 }),
+    frameRate: 10,
+    repeat: -1
+  });
+
+  this.anims.create({
+    key: "anim_face",
+    frames: [{ key: "img_perso", frame: 4 }],
+    frameRate: 20
+  });
+
+  this.anims.create({
+    key: "anim_droite",
+    frames: this.anims.generateFrameNumbers("img_perso", { start: 5, end: 8 }),
+    frameRate: 10,
+    repeat: -1
+  });
+
+  // groupe de balles
+  groupeBullets = this.physics.add.group();
+
+  // cibles (8 cibles espacées)
+  groupeCibles = this.physics.add.group({
+    key: "cible",
+    repeat: 7,
+    setXY: { x: 24, y: 0, stepX: 107 }
+  });
+
+  // collisions cibles / plateformes
+  this.physics.add.collider(groupeCibles, groupe_plateformes);
+
+  // paramètres cibles : 2 touches, rebond au départ, vitesse aléatoire
+  groupeCibles.children.iterate(function (cibleTrouvee) {
+    cibleTrouvee.hits = 0;
+    cibleTrouvee.setBounce(1);
+    cibleTrouvee.y = Phaser.Math.Between(10, 250);
+    cibleTrouvee.setVelocity(
+      Phaser.Math.Between(-200, 200),
+      Phaser.Math.Between(-120, 120)
+    );
+    cibleTrouvee.setCollideWorldBounds(true);
+  });
+
+  // overlap balles/cibles => hit
+  this.physics.add.overlap(groupeBullets, groupeCibles, hit, null, this);
+
+  // détruire les balles hors écran
+  this.physics.world.on("worldbounds", function (body) {
+    var obj = body.gameObject;
+    if (obj && groupeBullets.contains(obj)) obj.destroy();
+  });
+
+  // message fin de niveau (caché)
+  texte_niveau_termine = this.add.text(400, 300, "NIVEAU TERMINE", {
+    fontSize: "72px",
+    fill: "#ff0000",
+    fontStyle: "bold"
+  });
+  texte_niveau_termine.setOrigin(0.5);
+  texte_niveau_termine.setDepth(100);
+  texte_niveau_termine.setVisible(false);
+
+  // bouton "RECOMMENCER" (haut droite)
+  bouton_recommencer = this.add.text(650, 10, "RECOMMENCER", {
+    fontSize: "20px",
+    fill: "#ffffff",
+    backgroundColor: "#000000",
+    padding: { x: 10, y: 6 }
+  });
+  bouton_recommencer.setScrollFactor(0);
+  bouton_recommencer.setDepth(200);
+  bouton_recommencer.setInteractive({ useHandCursor: true });
+
+  // effet hover
+  bouton_recommencer.on("pointerover", function () {
+    bouton_recommencer.setStyle({ backgroundColor: "#333333" });
+  });
+  bouton_recommencer.on("pointerout", function () {
+    bouton_recommencer.setStyle({ backgroundColor: "#000000" });
+  });
+
+  // action : restart scène
+  var sceneRef = this;
+  bouton_recommencer.on("pointerdown", function () {
+    sceneRef.scene.restart();
+  });
+
+  // mini UI
+  this.add.text(16, 44, "↑ double saut | A tirer | Cibles: 2 touches", {
+    fontSize: "18px",
+    fill: "#000"
+  });
+}
+
+/***********************************************************************/
+/** UPDATE
+/***********************************************************************/
+function update() {
+  // reset double saut au sol
+  if (player.body.touching.down) nbSauts = 0;
+
+  // déplacements + direction
+  if (clavier.left.isDown) {
+    player.direction = "left";
+    player.setVelocityX(-160);
+    player.anims.play("anim_gauche", true);
+  } else if (clavier.right.isDown) {
+    player.direction = "right";
+    player.setVelocityX(160);
+    player.anims.play("anim_droite", true);
+  } else {
+    player.setVelocityX(0);
+    player.anims.play("anim_face");
+  }
+
+  // double saut (↑)
+  if (Phaser.Input.Keyboard.JustDown(clavier.up) && nbSauts < maxSauts) {
+    player.setVelocityY(-330);
+    nbSauts++;
+  }
+
+  // tir (A)
+  if (Phaser.Input.Keyboard.JustDown(boutonFeu)) {
+    tirer(player);
+  }
+}
+
+/***********************************************************************/
+/** TIRER
+/***********************************************************************/
+function tirer(player) {
+  var coefDir = (player.direction === "left") ? -1 : 1;
+
+  var bullet = groupeBullets.create(
+    player.x + (25 * coefDir),
+    player.y - 4,
+    "bullet"
+  );
+
+  bullet.setCollideWorldBounds(true);
+  bullet.body.onWorldBounds = true;
+  bullet.body.allowGravity = false;
+  bullet.setVelocity(1000 * coefDir, 0);
+}
+
+/***********************************************************************/
+/** HIT : 1er hit => rebond ralenti, 2e hit => disparition
+/** + si plus aucune cible => affiche "NIVEAU TERMINE"
+/***********************************************************************/
+function hit(bullet, cible) {
+  bullet.destroy();
+
+  cible.hits = (cible.hits || 0) + 1;
+
+  if (cible.hits === 1) {
+    cible.setBounce(0.25);
+    if (cible.body) {
+      cible.setVelocity(cible.body.velocity.x * 0.35, cible.body.velocity.y * 0.35);
+    }
+    cible.setTint(0xffaaaa);
+  } else {
+    cible.destroy();
+
+    if (groupeCibles.countActive(true) === 0) {
+      texte_niveau_termine.setVisible(true);
+    }
+  }
+}
